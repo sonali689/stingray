@@ -1,0 +1,1 @@
+``DynamicalPowerspectrum`` and ``DynamicalCrossspectrum`` now give the right times when some segments have no counts, or when the segment size is not a multiple of the time resolution.
