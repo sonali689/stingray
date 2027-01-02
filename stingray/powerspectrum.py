@@ -6,10 +6,11 @@ import numpy as np
 import scipy
 
 from stingray.crossspectrum import AveragedCrossspectrum, Crossspectrum, DynamicalCrossspectrum
+from stingray.crossspectrum import _averaged_segment_centers
 from stingray.stats import pds_probability, amplitude_upper_limit, pds_detection_level
 
 from .events import EventList, _check_events_not_empty
-from .gti import cross_two_gtis, time_intervals_from_gtis, create_gti_mask
+from .gti import cross_two_gtis, create_gti_mask
 
 from .lightcurve import Lightcurve
 from .fourier import avg_pds_from_iterable, unnormalize_periodograms, normalize_periodograms
@@ -1058,7 +1059,7 @@ class DynamicalPowerspectrum(DynamicalCrossspectrum):
 
     time: numpy.ndarray
         The array of mid-point times of each interval used for the dynamical
-        power spectrum.
+        power spectrum. Intervals with no counts are left out.
 
     df: float
         The frequency resolution.
@@ -1195,11 +1196,10 @@ class DynamicalPowerspectrum(DynamicalCrossspectrum):
         )
         self.dyn_ps = np.array(avg.cs_all).T
         self.freq = avg.freq
-        current_gti = avg.gti
 
-        tstart, _ = time_intervals_from_gtis(current_gti, self.segment_size)
-
-        self.time = tstart + 0.5 * self.segment_size
+        # The length of the segments was rounded to a whole number of time bins
+        self.segment_size = avg.segment_size
+        self.time = _averaged_segment_centers(lc, avg)
         self.df = avg.df
         self.dt = self.segment_size
         self.meanrate = avg.nphots / avg.n / avg.dt
@@ -2258,6 +2258,7 @@ def _create_powerspectrum_from_result_table(table, force_averaged=False):
         cs.cs_all = np.array(table.meta["subcs"])
         cs.unnorm_cs_all = np.array(table.meta["unnorm_subcs"])
         cs.nphots_all = np.array(table.meta["nphots_subcs"])
+        cs.index_all = np.array(table.meta["index_subcs"])
         cs.variance_all = table.meta.get("variance_subcs")
 
     cs.err_dist = "poisson"

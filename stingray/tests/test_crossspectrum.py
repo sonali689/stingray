@@ -1684,6 +1684,32 @@ class TestDynamicalCrossspectrum(object):
         assert np.any(dps_ev.dyn_ps.imag < 0)
         assert np.any(dps_ev.dyn_ps.imag > 0)
 
+    @pytest.mark.parametrize("use_events", [False, True])
+    def test_times_with_empty_segments(self, use_events):
+        """Each spectrum keeps the time of its segment if other segments have no counts."""
+        dt, segment_size = 1 / 16, 8
+        time = (np.arange(10 * segment_size / dt) + 0.5) * dt
+        segment = time // segment_size
+        counts = np.rint(20 + 10 * np.sin(2 * np.pi * (1 + segment / 4) * time))
+        counts[(segment == 3) | (segment == 4)] = 0
+        data = Lightcurve(time, counts, dt=dt, gti=[[0, 80]], skip_checks=True)
+        if use_events:
+            data = EventList.from_lc(data)
+
+        dps = DynamicalCrossspectrum(data, data, segment_size=segment_size, sample_time=dt)
+        assert np.allclose(dps.time, [4, 12, 20, 44, 52, 60, 68, 76])
+        # The frequency of the signal tells which segment each spectrum comes from
+        assert np.allclose(dps.freq[dps.trace_maximum()], 1 + (dps.time // segment_size) / 4)
+        assert np.allclose(dps.rebin_time(16).time, [8, 48, 64])
+
+    def test_times_with_rounded_segment_size(self):
+        """The times follow the real length of the segments, a whole number of bins."""
+        time = np.arange(1000) + 0.5
+        lc = Lightcurve(time, np.full(1000, 10), dt=1, gti=[[0, 1000]], skip_checks=True)
+        dps = DynamicalCrossspectrum(lc, lc, segment_size=10.4)
+        assert dps.segment_size == dps.dt == 10
+        assert np.allclose(dps.time, np.arange(5, 1000, 10))
+
     def test_with_long_seg_size(self):
         with pytest.raises(ValueError):
             dps = DynamicalCrossspectrum(self.lc, self.lc, segment_size=1000)

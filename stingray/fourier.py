@@ -2728,7 +2728,8 @@ def avg_pds_from_iterable(
         Silence the progress bars
     return_subcs : bool, default False
         Return all sub spectra from each light curve chunk, and the number of
-        photons in each chunk (``nphots_subcs`` in the metadata)
+        photons in each chunk (``nphots_subcs`` in the metadata) and its position
+        among all chunks, including the skipped ones (``index_subcs``)
 
     Returns
     -------
@@ -2962,8 +2963,9 @@ def _avg_pds_from_ft_iterable(
         unnorm_subcs = []
         nphots_subcs = []
         variance_subcs = []
+        index_subcs = []
 
-    for ft_segment in local_show_progress(ft_iterable):
+    for i_seg, ft_segment in enumerate(local_show_progress(ft_iterable)):
         if ft_segment is None:
             continue
 
@@ -3012,6 +3014,7 @@ def _avg_pds_from_ft_iterable(
             unnorm_subcs.append(unnorm_power)
             nphots_subcs.append(n_ph)
             variance_subcs.append(variance)
+            index_subcs.append(i_seg)
 
         n_ave += 1
 
@@ -3064,6 +3067,7 @@ def _avg_pds_from_ft_iterable(
         results.meta["subcs"] = subcs
         results.meta["unnorm_subcs"] = unnorm_subcs
         results.meta["nphots_subcs"] = np.array(nphots_subcs)
+        results.meta["index_subcs"] = np.array(index_subcs)
         if common_variance is not None:
             results.meta["variance_subcs"] = np.array(variance_subcs)
 
@@ -3337,7 +3341,8 @@ def avg_cs_from_iterables(
         Return the auxiliary unnormalized PDSs from the two separate channels
     return_subcs : bool, default False
         Return all sub spectra from each light curve chunk, and the number of
-        photons in each chunk (``nphots_subcs`` in the metadata)
+        photons in each chunk (``nphots_subcs`` in the metadata) and its position
+        among all chunks, including the skipped ones (``index_subcs``)
 
     Returns
     -------
@@ -3449,8 +3454,11 @@ def _avg_cs_from_ft_iterables(
         subcs = []
         unnorm_subcs = []
         nphots_subcs = []
+        index_subcs = []
 
-    for ft_segment1, ft_segment2 in local_show_progress(zip(ft_iterable1, ft_iterable2)):
+    for i_seg, (ft_segment1, ft_segment2) in enumerate(
+        local_show_progress(zip(ft_iterable1, ft_iterable2))
+    ):
         if ft_segment1 is None or ft_segment2 is None:
             continue
 
@@ -3550,6 +3558,7 @@ def _avg_cs_from_ft_iterables(
             subcs.append(cs_seg)
             unnorm_subcs.append(unnorm_power)
             nphots_subcs.append(n_ph)
+            index_subcs.append(i_seg)
 
         # Initialize or accumulate final averaged spectra
         cross = sum_if_not_none_or_initialize(cross, cs_seg)
@@ -3683,6 +3692,7 @@ def _avg_cs_from_ft_iterables(
         results.meta["subcs"] = np.array(subcs)
         results.meta["unnorm_subcs"] = np.array(unnorm_subcs)
         results.meta["nphots_subcs"] = np.array(nphots_subcs)
+        results.meta["index_subcs"] = np.array(index_subcs)
 
     return results
 

@@ -11,7 +11,7 @@ from stingray.utils import rebin_data, rebin_data_log, simon
 
 from .base import StingrayObject
 from .events import EventList, _check_events_not_empty
-from .gti import cross_two_gtis, time_intervals_from_gtis
+from .gti import bin_intervals_from_gtis, cross_two_gtis, time_intervals_from_gtis
 from .lightcurve import Lightcurve
 from .fourier import avg_cs_from_iterables, error_on_averaged_cross_spectrum
 from .fourier import avg_cs_from_timeseries, _unnormalized_noise_level, FT_METHODS
@@ -2333,6 +2333,32 @@ class AveragedCrossspectrum(Crossspectrum):
         return lag, lag_err
 
 
+def _averaged_segment_centers(data, avg):
+    """Central times of the segments that were averaged in a spectrum.
+
+    The averaged spectra leave out the segments with no counts, so the times of all the segments
+    inside the GTIs would not correspond to the spectra in ``avg.cs_all``.
+
+    Parameters
+    ----------
+    data : :class:`Lightcurve` or :class:`~stingray.events.EventList`
+        The data used to calculate the spectrum.
+    avg : :class:`AveragedCrossspectrum` or :class:`~stingray.AveragedPowerspectrum`
+        The averaged spectrum, created with ``save_all=True``.
+
+    Returns
+    -------
+    times : np.ndarray
+        The central time of each spectrum in ``avg.cs_all``.
+    """
+    if isinstance(data, Lightcurve):
+        start_bins, _ = bin_intervals_from_gtis(avg.gti, avg.segment_size, data.time, dt=avg.dt)
+        tstart = data.time[start_bins] - 0.5 * avg.dt
+    else:
+        tstart, _ = time_intervals_from_gtis(avg.gti, avg.segment_size)
+    return tstart[avg.index_all] + 0.5 * avg.segment_size
+
+
 class DynamicalCrossspectrum(AveragedCrossspectrum):
     """
     Create a dynamical cross spectrum, also often called a *spectrogram*.
@@ -2414,7 +2440,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
 
     time: numpy.ndarray
         The array of mid-point times of each interval used for the dynamical
-        power spectrum.
+        power spectrum. Intervals with no counts are left out.
 
     df: float
         The frequency resolution.
@@ -2506,14 +2532,13 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             avg.cs_all, avg.unnorm_cs_all, axis=None if self.use_common_mean else 1
         )
         self.freq = avg.freq
-        current_gti = avg.gti
         self.nphots1 = avg.nphots1
         self.nphots2 = avg.nphots2
         self.nphots_all = avg.nphots_all
 
-        tstart, _ = time_intervals_from_gtis(current_gti, self.segment_size)
-
-        self.time = tstart + 0.5 * self.segment_size
+        # The length of the segments was rounded to a whole number of time bins
+        self.segment_size = avg.segment_size
+        self.time = _averaged_segment_centers(data1, avg)
         self.df = avg.df
         self.dt = self.segment_size
         self.m = 1
@@ -3617,6 +3642,7 @@ def _create_crossspectrum_from_result_table(table, force_averaged=False, channel
         cs.cs_all = np.array(table.meta["subcs"])
         cs.unnorm_cs_all = np.array(table.meta["unnorm_subcs"])
         cs.nphots_all = np.array(table.meta["nphots_subcs"])
+        cs.index_all = np.array(table.meta["index_subcs"])
 
     for attr, val in table.meta.items():
         if not attr.endswith("subcs"):
